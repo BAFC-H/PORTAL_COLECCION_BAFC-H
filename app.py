@@ -79,6 +79,7 @@ def iniciar_conexion():
     )
 
 conexion = iniciar_conexion()
+conexion.ping(reconnect=True)
 
 # Barra de búsqueda única y potente
 criterio = st.text_input("🔍 Escribí tu búsqueda (separa los términos con espacios):", "")
