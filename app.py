@@ -39,7 +39,7 @@ st.markdown(
         box-shadow: 5px 5px 15px rgba(0, 0, 0, 0.3) !important;
         border-radius: 5px !important;
         padding: 2px !important;
-        background-color: white !important; /* Por si el logo tiene fondo transparente */
+        background-color: white !important;
     }
     
     /* Fondo del cartel de información (st.info) */
@@ -80,11 +80,12 @@ def iniciar_conexion():
 
 conexion = iniciar_conexion()
 conexion.ping(reconnect=True)
+
 # Barra de búsqueda + Filtro por Tipo de Material en dos columnas
 col_busqueda, col_tipo = st.columns([3, 1])
 
 with col_busqueda:
-criterio = st.text_input("🔍 Escribí tu búsqueda (separa los términos con espacios):", "")
+    criterio = st.text_input("🔍 Escribí tu búsqueda (separa los términos con espacios):", "")
 
 with col_tipo:
     filtro_tipo = st.selectbox(
@@ -106,13 +107,11 @@ if criterio.strip() or filtro_tipo != "Todos":
     condiciones_and = []
     parametros_sql = []
 
-# 1. Condiciones de texto libre (si se escribió algo)
-if criterio.strip():
-    conectores = ["de", "del", "en", "el", "la", "los", "las", "y"]
-    palabras = [p for p in criterio.split() if p.lower() not in conectores]
-    
-         
-# 2. Para cada palabra, buscamos en estas 11 columnas
+    # 1. Condiciones de texto libre (si se escribió algo)
+    if criterio.strip():
+        conectores = ["de", "del", "en", "el", "la", "los", "las", "y"]
+        palabras = [p for p in criterio.split() if p.lower() not in conectores]
+
         for palabra in palabras:
             bloque_or = """
             (ScientificName LIKE %s 
@@ -123,41 +122,35 @@ if criterio.strip():
              OR previousIdentifications LIKE %s
              OR Continent LIKE %s
              OR identifiedBy LIKE %s
-             OR typeStatus LIKE %s
+             OR TypeStatus LIKE %s
              OR `living culture` LIKE %s
              OR Country LIKE %s)
             """
             condiciones_and.append(bloque_or)
-            
-            # El comodín % permite encontrar la palabra en cualquier parte del texto
             termino = f"%{palabra}%"
-            
-            # Multiplicamos el parámetro x11 para que coincida EXACTAMENTE con los 11 "%s" de arriba
             parametros_sql.extend([termino] * 11)
 
-# 2. Condición por Tipo de material (TypeStatus)
+    # 2. Condición por Tipo de material (TypeStatus)
     if filtro_tipo == "Solo materiales tipo (cualquiera)":
         condiciones_and.append("(TypeStatus IS NOT NULL AND TRIM(TypeStatus) <> '')")
     elif filtro_tipo != "Todos":
         condiciones_and.append("TypeStatus LIKE %s")
         parametros_sql.append(f"%{filtro_tipo}%")
-        
-# 3. Unimos todo y armamos la orden final
+
+    if condiciones_and:
         query = f"""
-        SELECT CatalogNumber, previousIdentifications, ScientificName, recordedBy, Locality, Country
+        SELECT CatalogNumber, TypeStatus, previousIdentifications, ScientificName, recordedBy, Locality, StateProvince, Country
         FROM BAFCH_Darwincore_principal 
         WHERE {" AND ".join(condiciones_and)}
         LIMIT 5000
         """
-        
-        # Ejecutamos la consulta (usamos tuple() por seguridad con MySQL)
+
         df = pd.read_sql(query, conexion, params=tuple(parametros_sql))
-        
-        # 4. Mostramos los resultados
+
         st.write(f"Se encontraron **{len(df)}** registros que coinciden con tu búsqueda:")
         st.dataframe(df, use_container_width=True, hide_index=True)
-    
-    # 3. Botón de descarga en CSV (codificado en UTF-8 con BOM para que Excel abra bien tildes y eñes)
+
+        # 3. Botón de descarga en CSV (codificado en UTF-8 con BOM para que Excel abra bien tildes y eñes)
         if not df.empty:
             csv_data = df.to_csv(index=False, sep=";").encode("utf-8-sig")
             st.download_button(
@@ -166,13 +159,13 @@ if criterio.strip():
                 file_name="resultados_BAFC_H.csv",
                 mime="text/csv"
             )
-    
     else:
-        st.warning("Por favor, ingresá términos de búsqueda válidos.")
+        st.warning("Por favor, ingresá términos de búsqueda válidos o seleccioná un tipo de material.")
 else:
-    st.info("Ejemplo: Escribí 'Agaricus Argentina' para ver las colecciones de ese género en el país.")
+    st.info("Ejemplo: Escribí 'Agaricus Argentina' o seleccioná 'HOLOTIPO' en el filtro de tipo de material.")
+
 # --- PIE DE PÁGINA (Autoría y Licencia) ---
-st.markdown("---") # Esto dibuja una línea horizontal sutil para separar el buscador del final
+st.markdown("---")
 
 st.markdown(
     """
