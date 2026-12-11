@@ -80,20 +80,39 @@ def iniciar_conexion():
 
 conexion = iniciar_conexion()
 conexion.ping(reconnect=True)
+# Barra de búsqueda + Filtro por Tipo de Material en dos columnas
+col_busqueda, col_tipo = st.columns([3, 1])
 
-# Barra de búsqueda única y potente
+with col_busqueda:
 criterio = st.text_input("🔍 Escribí tu búsqueda (separa los términos con espacios):", "")
 
-if criterio:
-    # 1. Separamos la frase en palabras individuales y eliminamos conectores
+with col_tipo:
+    filtro_tipo = st.selectbox(
+        "🏷️ Filtrar por Tipo de material:",
+        [
+            "Todos",
+            "Solo materiales tipo (cualquiera)",
+            "HOLOTIPO",
+            "ISOTIPO",
+            "PARATIPO",
+            "NEOTIPO",
+            "LECTOTIPO",
+            "SINTIPO"
+        ]
+    )
+
+# Ejecutar búsqueda si hay texto escrito O si se eligió un filtro de tipo específico
+if criterio.strip() or filtro_tipo != "Todos":
+    condiciones_and = []
+    parametros_sql = []
+
+# 1. Condiciones de texto libre (si se escribió algo)
+if criterio.strip():
     conectores = ["de", "del", "en", "el", "la", "los", "las", "y"]
     palabras = [p for p in criterio.split() if p.lower() not in conectores]
     
-    if palabras:
-        condiciones_and = []
-        parametros_sql = []
-        
-        # 2. Para cada palabra, buscamos en estas 11 columnas
+         
+# 2. Para cada palabra, buscamos en estas 11 columnas
         for palabra in palabras:
             bloque_or = """
             (ScientificName LIKE %s 
@@ -115,8 +134,15 @@ if criterio:
             
             # Multiplicamos el parámetro x11 para que coincida EXACTAMENTE con los 11 "%s" de arriba
             parametros_sql.extend([termino] * 11)
+
+# 2. Condición por Tipo de material (TypeStatus)
+    if filtro_tipo == "Solo materiales tipo (cualquiera)":
+        condiciones_and.append("(TypeStatus IS NOT NULL AND TRIM(TypeStatus) <> '')")
+    elif filtro_tipo != "Todos":
+        condiciones_and.append("TypeStatus LIKE %s")
+        parametros_sql.append(f"%{filtro_tipo}%")
         
-        # 3. Unimos todo y armamos la orden final
+# 3. Unimos todo y armamos la orden final
         query = f"""
         SELECT CatalogNumber, previousIdentifications, ScientificName, recordedBy, Locality, Country
         FROM BAFCH_Darwincore_principal 
@@ -130,6 +156,17 @@ if criterio:
         # 4. Mostramos los resultados
         st.write(f"Se encontraron **{len(df)}** registros que coinciden con tu búsqueda:")
         st.dataframe(df, use_container_width=True, hide_index=True)
+    
+    # 3. Botón de descarga en CSV (codificado en UTF-8 con BOM para que Excel abra bien tildes y eñes)
+        if not df.empty:
+            csv_data = df.to_csv(index=False, sep=";").encode("utf-8-sig")
+            st.download_button(
+                label="📥 Descargar resultados (CSV para Excel)",
+                data=csv_data,
+                file_name="resultados_BAFC_H.csv",
+                mime="text/csv"
+            )
+    
     else:
         st.warning("Por favor, ingresá términos de búsqueda válidos.")
 else:
